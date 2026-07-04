@@ -1,0 +1,13 @@
+---
+name: acsbox
+display_name: ACSbox
+description: RHACS lab add-on for SNObox.
+version: 0.1.0
+entrypoints:
+  install: playbooks/site.yml
+  validate: playbooks/site.yml
+requires:
+  snobox: ">=0.1.0"
+  distribution:
+    - ocp
+inventory_overlay: inventory
