@@ -1,0 +1,36 @@
+---
+- name: Install ACSbox on SNObox cluster
+  hosts: snobox
+  gather_facts: false
+  tags:
+    - acsbox
+  vars:
+    acsbox_play_kubeconfig: "{{ sno_workdirs.ocp }}/auth/kubeconfig"
+    acsbox_merged_config: "{{ acsbox_defaults | default({}) | combine(acsbox_overrides | default({}), recursive=true) }}"
+    acsbox_merged_central: "{{ acsbox_central_defaults | default({}) | combine(acsbox_central_overrides | default({}), recursive=true) }}"
+    acsbox_merged_secured_cluster: >-
+      {{
+        acsbox_secured_cluster_defaults
+        | default({})
+        | combine(acsbox_secured_cluster_overrides | default({}), recursive=true)
+      }}
+  module_defaults:
+    kubernetes.core.k8s:
+      kubeconfig: "{{ acsbox_play_kubeconfig }}"
+    kubernetes.core.k8s_info:
+      kubeconfig: "{{ acsbox_play_kubeconfig }}"
+  tasks:
+    - name: Run acsbox role
+      ansible.builtin.import_role:
+        name: acsbox
+      vars:
+        acsbox_cluster: "{{ sno_box }}"
+        acsbox_dns: "{{ sno_dns }}"
+        acsbox_kubeconfig: "{{ acsbox_play_kubeconfig }}"
+        acsbox_tls: "{{ sno_tls | default({}) }}"
+        acsbox_lvms: "{{ sno_lvms | default({}) }}"
+        acsbox_config: "{{ acsbox_merged_config }}"
+        acsbox_central_config: "{{ acsbox_merged_central }}"
+        acsbox_secured_cluster_config: "{{ acsbox_merged_secured_cluster }}"
+      tags:
+        - acsbox

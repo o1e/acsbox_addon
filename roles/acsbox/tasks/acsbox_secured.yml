@@ -1,0 +1,81 @@
+---
+- name: Wait for RHACS Central API
+  delegate_to: localhost
+  ansible.builtin.uri:
+    url: "https://{{ acsbox_central_route_host }}/v1/ping"
+    method: GET
+    validate_certs: false
+    status_code:
+      - 200
+  register: acsbox_central_ping
+  until: acsbox_central_ping.status == 200
+  retries: 30
+  delay: 20
+  changed_when: false
+  no_log: true
+
+- name: Inspect RHACS SecuredCluster
+  delegate_to: localhost
+  kubernetes.core.k8s_info:
+    api_version: "{{ acsbox_secured_cluster_effective.apiVersion }}"
+    kind: "{{ acsbox_secured_cluster_effective.kind }}"
+    namespace: "{{ acsbox_namespace }}"
+    name: "{{ acsbox_secured_cluster_name }}"
+  register: acsbox_existing_secured_cluster
+  changed_when: false
+
+- name: Cache RHACS SecuredCluster existence
+  ansible.builtin.set_fact:
+    acsbox_secured_cluster_exists: "{{ (acsbox_existing_secured_cluster.resources | default([]) | length) > 0 }}"
+  changed_when: false
+
+- name: Create RHACS cluster init bundle
+  delegate_to: localhost
+  ansible.builtin.uri:
+    url: "https://{{ acsbox_central_route_host }}/v1/cluster-init/init-bundles"
+    method: POST
+    body_format: json
+    body:
+      name: "{{ acsbox_effective_init_bundle_name }}"
+    user: "{{ acsbox_admin_user }}"
+    password: "{{ acsbox_admin_password_value }}"
+    force_basic_auth: true
+    validate_certs: false
+    status_code:
+      - 200
+  register: acsbox_init_create
+  changed_when: false
+  when: not acsbox_secured_cluster_exists
+  no_log: true
+
+- name: Parse RHACS init bundle YAML
+  ansible.builtin.set_fact:
+    acsbox_init_bundle_docs: "{{ acsbox_init_create.json.kubectlBundle | b64decode | from_yaml_all | list }}"
+  changed_when: false
+  when: not acsbox_secured_cluster_exists
+  no_log: true
+
+- name: Apply RHACS init bundle objects
+  delegate_to: localhost
+  kubernetes.core.k8s:
+    namespace: "{{ acsbox_namespace }}"
+    state: present
+    definition: "{{ item }}"
+  loop: "{{ acsbox_init_bundle_docs }}"
+  changed_when: false
+  when: not acsbox_secured_cluster_exists
+  no_log: true
+
+- name: Create RHACS SecuredCluster
+  delegate_to: localhost
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: "{{ acsbox_secured_cluster_effective.apiVersion }}"
+      kind: "{{ acsbox_secured_cluster_effective.kind }}"
+      metadata: "{{ acsbox_secured_cluster_effective.metadata }}"
+      spec: "{{ acsbox_secured_cluster_effective.spec }}"
+  register: acsbox_secured_apply
+  retries: 5
+  delay: 15
+  until: acsbox_secured_apply is succeeded

@@ -26,7 +26,7 @@ SNObox core repository under `docs/addons/`.
 
 - `playbooks/site.yml` is the default entry point.
 - Playbooks only orchestrate roles and map inventory variables explicitly.
-- The playbook maps SNObox `sno_*` variables into role-local `roxbox_*`
+- The playbook maps SNObox `sno_*` variables into role-local `acsbox_*`
   variables.
 - Do not add Kubernetes resource-management tasks directly to playbooks.
 
@@ -35,7 +35,7 @@ SNObox core repository under `docs/addons/`.
 - Roles consume role-local variables only.
 - Do not read SNObox global variables directly inside role tasks.
 - `tasks/main.yml` is a dispatcher.
-- Task files are split by RHACS phase or feature and use the `roxbox_` prefix.
+- Task files are split by RHACS phase or feature and use the `acsbox_` prefix.
 - Use fully qualified collection names.
 - Keep waits and validations close to the resources they validate.
 

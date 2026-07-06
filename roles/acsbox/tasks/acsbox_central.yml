@@ -1,0 +1,29 @@
+---
+- name: Create RHACS Central admin secret
+  delegate_to: localhost
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: "{{ acsbox_admin_secret }}"
+        namespace: "{{ acsbox_namespace }}"
+      type: Opaque
+      stringData:
+        password: "{{ acsbox_admin_password_value }}"
+  no_log: true
+
+- name: Create RHACS Central
+  delegate_to: localhost
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: "{{ acsbox_central_effective.apiVersion }}"
+      kind: "{{ acsbox_central_effective.kind }}"
+      metadata: "{{ acsbox_central_effective.metadata }}"
+      spec: "{{ acsbox_central_effective.spec }}"
+  register: acsbox_central_apply
+  retries: 5
+  delay: 15
+  until: acsbox_central_apply is succeeded

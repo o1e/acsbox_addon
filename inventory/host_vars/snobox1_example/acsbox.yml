@@ -1,0 +1,32 @@
+---
+# Copy this file to the SNObox checkout as:
+#
+#   addons/acsbox/inventory/host_vars/<host>/acsbox.yml
+#
+# Keep only values that differ from inventory/group_vars/snobox/acsbox.yml.
+
+acsbox_overrides:
+  # central_db_storage_class: lvms-vg-lvms
+  # route_host: acs.apps.example.test
+
+  # operator:
+  #   channel: rhacs-4.9
+  #   starting_csv: rhacs-operator.v4.9.8
+
+  stackrox:
+    # Central and SecuredCluster CR instance names.
+    central_name: stackrox-central-services
+    secured_cluster_name: stackrox-secured-cluster-services
+
+  # compliance_reports:
+  #   enabled: true
+  #   scan_name: acsbox-compliance-report
+  #   profiles:
+  #     - ocp4-bsi
+  #     - ocp4-bsi-node
+  #     - ocp4-cis
+  #     - ocp4-cis-node
+  #   schedule:
+  #     interval_type: DAILY
+  #     hour: 6
+  #     minute: 0

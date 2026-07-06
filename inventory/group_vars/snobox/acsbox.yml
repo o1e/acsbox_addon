@@ -1,0 +1,90 @@
+---
+# ACSbox defaults for the local SNObox inventory overlay.
+# This is intentionally opinionated for a preconfigured lab box. Host-specific
+# acsbox_overrides may exist, but are not required for the default workflow.
+
+acsbox_defaults:
+  admin_user: admin
+  admin_password: ChangeMe
+
+  # Empty values are derived from SNObox:
+  # - route_host -> acs.<sno_dns.apps_domain>
+  # - central_db_storage_class -> sno_lvms.storageclass_name or role fallback
+  route_host: ""
+  central_db_storage_class: ""
+
+  operator:
+    namespace: rhacs-operator
+    operatorgroup: rhacs-operator-group
+    subscription: rhacs-operator
+    package: rhacs-operator
+    # Select the OperatorHub channel to install from. "stable" tracks the
+    # current stable RHACS release. Use versioned channels for fresh version
+    # tests, for example "rhacs-4.9" or "rhacs-4.10". Available channels depend
+    # on the configured catalog source:
+    # oc get packagemanifest rhacs-operator -n openshift-marketplace \
+    #   -o jsonpath='{range .status.channels[*]}{.name}{"\n"}{end}'
+    channel: stable
+    # Optional exact CSV pin for fresh installs, for example:
+    # starting_csv: rhacs-operator.v4.9.8
+    starting_csv: ""
+    # Automatic approves OLM install plans automatically within the selected
+    # channel. It does not switch from a pinned versioned channel back to
+    # "stable", but it can install newer z-streams published to that channel.
+    install_plan_approval: Automatic
+    catalog_source: redhat-operators
+    catalog_namespace: openshift-marketplace
+
+  stackrox:
+    namespace: stackrox
+    central_name: stackrox-central-services
+    secured_cluster_name: stackrox-secured-cluster-services
+    admin_secret: admin-info
+    enable_scanner_v4: true
+
+  secured_cluster:
+    enabled: true
+    init_bundle_name: ""
+
+  oauth:
+    enabled: true
+    provider_name: OpenShift OAuth
+    config_map: acsbox-declarative-config
+    config_key: auth-provider-openshift-oauth.yaml
+    roles:
+      - role_name: Admin
+        group_name: admin
+
+  compliance_operator:
+    # Defaults to enabled when compliance_reports.enabled is true. Set this
+    # explicitly when installing only the OpenShift Compliance Operator.
+    enabled: null
+    namespace: openshift-compliance
+    operatorgroup: compliance-operator-group
+    subscription: compliance-operator
+    package: compliance-operator
+    catalog_source: redhat-operators
+    catalog_namespace: openshift-marketplace
+    channel: ""
+    install_plan_approval: Automatic
+
+  compliance_reports:
+    # Requires synced RHACS compliance profiles. Enabling this also installs
+    # the OpenShift Compliance Operator unless compliance_operator.enabled is
+    # set explicitly.
+    enabled: true
+    scan_name: acsbox-compliance-report
+    description: SNObox compliance report schedule
+    profiles:
+      - ocp4-bsi
+      - ocp4-bsi-node
+      - ocp4-cis
+      - ocp4-cis-node
+    schedule:
+      interval_type: DAILY
+      hour: 6
+      minute: 0
+    clusters: []
+    wait_for_profiles: true
+    wait_retries: 45
+    wait_delay: 20

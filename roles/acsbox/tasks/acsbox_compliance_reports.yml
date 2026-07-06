@@ -1,0 +1,282 @@
+---
+- name: Read RHACS clusters
+  delegate_to: localhost
+  ansible.builtin.uri:
+    url: "https://{{ acsbox_central_route_host }}/v1/clusters"
+    method: GET
+    user: "{{ acsbox_admin_user }}"
+    password: "{{ acsbox_admin_password_value }}"
+    force_basic_auth: true
+    validate_certs: false
+    status_code:
+      - 200
+  register: acsbox_compliance_clusters_response
+  changed_when: false
+  no_log: true
+
+- name: Cache RHACS selected compliance cluster IDs
+  vars:
+    _configured_clusters: "{{ acsbox_compliance_reports_clusters | default([]) }}"
+  ansible.builtin.set_fact:
+    acsbox_compliance_cluster_ids: >-
+      {{
+        (
+          acsbox_compliance_clusters_response.json.clusters | default([])
+          | map(attribute='id')
+          | list
+        )
+        if _configured_clusters | length == 0
+        else (
+          acsbox_compliance_clusters_response.json.clusters | default([])
+          | selectattr('id', 'in', _configured_clusters)
+          | map(attribute='id')
+          | list
+        )
+        + (
+          acsbox_compliance_clusters_response.json.clusters | default([])
+          | selectattr('name', 'in', _configured_clusters)
+          | map(attribute='id')
+          | list
+        )
+        | unique
+        | list
+      }}
+  changed_when: false
+  no_log: true
+
+- name: Validate RHACS compliance cluster selection
+  ansible.builtin.assert:
+    that:
+      - acsbox_compliance_cluster_ids | length > 0
+    fail_msg: >-
+      No RHACS clusters matched acsbox compliance_reports.clusters. Leave the
+      list empty to target all registered clusters, or configure cluster IDs or
+      names known to Central.
+  changed_when: false
+
+- name: Build RHACS compliance profile summary URL
+  ansible.builtin.set_fact:
+    acsbox_compliance_profile_summary_url: >-
+      https://{{ acsbox_central_route_host }}/v2/compliance/profiles/summary?clusterIds={{
+      acsbox_compliance_cluster_ids | join('&clusterIds=') }}&pagination.limit=500
+  changed_when: false
+
+- name: Wait for RHACS compliance profiles
+  delegate_to: localhost
+  ansible.builtin.uri:
+    url: "{{ acsbox_compliance_profile_summary_url }}"
+    method: GET
+    user: "{{ acsbox_admin_user }}"
+    password: "{{ acsbox_admin_password_value }}"
+    force_basic_auth: true
+    validate_certs: false
+    status_code:
+      - 200
+  register: acsbox_compliance_profiles_response
+  until: >-
+    not acsbox_compliance_reports_wait_for_profiles
+    or (
+      acsbox_compliance_reports_profiles
+    | difference(
+        acsbox_compliance_profiles_response.json.profiles
+        | default([])
+        | map(attribute='name')
+        | list
+      )
+    | length == 0
+    )
+  retries: "{{ acsbox_compliance_reports_wait_retries if acsbox_compliance_reports_wait_for_profiles else 1 }}"
+  delay: "{{ acsbox_compliance_reports_wait_delay if acsbox_compliance_reports_wait_for_profiles else 0 }}"
+  changed_when: false
+
+- name: Cache RHACS missing compliance profiles
+  ansible.builtin.set_fact:
+    acsbox_compliance_missing_profiles: >-
+      {{
+        acsbox_compliance_reports_profiles
+        | difference(
+            acsbox_compliance_profiles_response.json.profiles
+            | default([])
+            | map(attribute='name')
+            | list
+          )
+      }}
+  changed_when: false
+
+- name: Validate RHACS compliance profiles are available
+  ansible.builtin.assert:
+    that:
+      - acsbox_compliance_missing_profiles | length == 0
+    fail_msg: >-
+      RHACS Central does not expose the requested compliance profiles yet:
+      {{ acsbox_compliance_missing_profiles }}. Verify that the OpenShift
+      Compliance Operator is installed, scans have synced, and the profiles are
+      available in Central.
+  changed_when: false
+
+- name: Build RHACS compliance report schedule
+  ansible.builtin.set_fact:
+    acsbox_compliance_report_schedule: >-
+      {{
+        {
+          'intervalType': acsbox_compliance_reports_schedule.interval_type | default('DAILY'),
+          'hour': acsbox_compliance_reports_schedule.hour | default(6) | int,
+          'minute': acsbox_compliance_reports_schedule.minute | default(0) | int
+        }
+        | combine(
+            {
+              'daysOfWeek': {
+                'days': acsbox_compliance_reports_schedule.days_of_week | default([])
+              }
+            }
+            if acsbox_compliance_reports_schedule.days_of_week is defined
+            else {},
+            recursive=true
+          )
+        | combine(
+            {
+              'daysOfMonth': {
+                'days': acsbox_compliance_reports_schedule.days_of_month | default([])
+              }
+            }
+            if acsbox_compliance_reports_schedule.days_of_month is defined
+            else {},
+            recursive=true
+          )
+      }}
+  changed_when: false
+
+- name: Build RHACS compliance report payload
+  ansible.builtin.set_fact:
+    acsbox_compliance_report_payload:
+      scanName: "{{ acsbox_compliance_reports_scan_name }}"
+      clusters: "{{ acsbox_compliance_cluster_ids }}"
+      scanConfig:
+        oneTimeScan: false
+        profiles: "{{ acsbox_compliance_reports_profiles }}"
+        description: "{{ acsbox_compliance_reports_description }}"
+        scanSchedule: "{{ acsbox_compliance_report_schedule }}"
+  changed_when: false
+  no_log: true
+
+- name: Read RHACS compliance scan configurations
+  delegate_to: localhost
+  ansible.builtin.uri:
+    url: "https://{{ acsbox_central_route_host }}/v2/compliance/scan/configurations?pagination.limit=500"
+    method: GET
+    user: "{{ acsbox_admin_user }}"
+    password: "{{ acsbox_admin_password_value }}"
+    force_basic_auth: true
+    validate_certs: false
+    status_code:
+      - 200
+  register: acsbox_compliance_configs_response
+  changed_when: false
+  no_log: true
+
+- name: Cache RHACS existing compliance report configuration
+  ansible.builtin.set_fact:
+    acsbox_existing_compliance_report_config: >-
+      {{
+        acsbox_compliance_configs_response.json.configurations
+        | default([])
+        | selectattr('scanName', 'equalto', acsbox_compliance_reports_scan_name)
+        | first
+        | default({}, true)
+      }}
+  changed_when: false
+  no_log: true
+
+- name: Cache RHACS compliance report update need
+  ansible.builtin.set_fact:
+    acsbox_compliance_report_needs_update: >-
+      {{
+        acsbox_existing_compliance_report_config | length == 0
+        or (
+          acsbox_existing_compliance_report_config.scanConfig.profiles | default([]) | sort
+          != acsbox_compliance_reports_profiles | sort
+        )
+        or (
+          acsbox_existing_compliance_report_config.clusterStatus | default([])
+          | map(attribute='clusterId')
+          | list
+          | sort
+          != acsbox_compliance_cluster_ids | sort
+        )
+        or (
+          acsbox_existing_compliance_report_config.scanConfig.description | default('')
+          != acsbox_compliance_reports_description
+        )
+        or (
+          acsbox_existing_compliance_report_config.scanConfig.scanSchedule | default({})
+          != acsbox_compliance_report_schedule
+        )
+      }}
+  changed_when: false
+  no_log: true
+
+- name: Create RHACS compliance report schedule
+  delegate_to: localhost
+  ansible.builtin.uri:
+    url: "https://{{ acsbox_central_route_host }}/v2/compliance/scan/configurations"
+    method: POST
+    body_format: json
+    body: "{{ acsbox_compliance_report_payload }}"
+    user: "{{ acsbox_admin_user }}"
+    password: "{{ acsbox_admin_password_value }}"
+    force_basic_auth: true
+    validate_certs: false
+    status_code:
+      - 200
+  register: acsbox_compliance_report_create
+  when:
+    - acsbox_existing_compliance_report_config | length == 0
+  changed_when: true
+  no_log: true
+
+- name: Update RHACS compliance report schedule
+  delegate_to: localhost
+  ansible.builtin.uri:
+    url: "https://{{ acsbox_central_route_host }}/v2/compliance/scan/configurations/{{ acsbox_existing_compliance_report_config.id }}"
+    method: PUT
+    body_format: json
+    body: "{{ acsbox_compliance_report_payload | combine({'id': acsbox_existing_compliance_report_config.id}) }}"
+    user: "{{ acsbox_admin_user }}"
+    password: "{{ acsbox_admin_password_value }}"
+    force_basic_auth: true
+    validate_certs: false
+    status_code:
+      - 200
+  register: acsbox_compliance_report_update
+  when:
+    - acsbox_existing_compliance_report_config | length > 0
+    - acsbox_compliance_report_needs_update | bool
+  changed_when: true
+  no_log: true
+
+- name: Cache RHACS compliance report configuration ID
+  ansible.builtin.set_fact:
+    acsbox_compliance_report_config_id: >-
+      {{
+        acsbox_compliance_report_create.json.id
+        | default(acsbox_existing_compliance_report_config.id | default('', true), true)
+      }}
+  changed_when: false
+  no_log: true
+
+- name: Trigger RHACS compliance scan once
+  delegate_to: localhost
+  ansible.builtin.uri:
+    url: "https://{{ acsbox_central_route_host }}/v2/compliance/scan/configurations/{{ acsbox_compliance_report_config_id }}/run"
+    method: POST
+    user: "{{ acsbox_admin_user }}"
+    password: "{{ acsbox_admin_password_value }}"
+    force_basic_auth: true
+    validate_certs: false
+    status_code:
+      - 200
+  when:
+    - acsbox_compliance_report_config_id | length > 0
+    - acsbox_compliance_report_create is changed or acsbox_compliance_report_update is changed
+  changed_when: true
+  no_log: true
