@@ -3,6 +3,8 @@ set -euo pipefail
 
 STACKROX_NS="${STACKROX_NS:-stackrox}"
 OPERATOR_NS="${OPERATOR_NS:-rhacs-operator}"
+DELETE_COMPLIANCE_OPERATOR="${DELETE_COMPLIANCE_OPERATOR:-true}"
+COMPLIANCE_NS="${COMPLIANCE_NS:-openshift-compliance}"
 SNOBOX_ROOT="${SNOBOX_ROOT:-$(pwd)}"
 
 discover_kubeconfig() {
@@ -122,6 +124,24 @@ if oc_cmd get ns "$OPERATOR_NS" >/dev/null 2>&1; then
   oc_cmd delete subscription --all -n "$OPERATOR_NS" --ignore-not-found || true
   oc_cmd delete operatorgroup --all -n "$OPERATOR_NS" --ignore-not-found || true
   oc_cmd delete csv --all -n "$OPERATOR_NS" --ignore-not-found || true
+fi
+
+if [[ "$DELETE_COMPLIANCE_OPERATOR" == "true" ]]; then
+  echo "Deleting Compliance Operator namespace $COMPLIANCE_NS..."
+  oc_cmd delete ns "$COMPLIANCE_NS" --ignore-not-found || true
+
+  echo "Waiting for Compliance Operator namespace to disappear..."
+  for i in $(seq 1 60); do
+    if ! oc_cmd get ns "$COMPLIANCE_NS" >/dev/null 2>&1; then
+      echo "Namespace $COMPLIANCE_NS deleted"
+      break
+    fi
+
+    echo "Waiting for namespace $COMPLIANCE_NS..."
+    sleep 5
+  done
+else
+  echo "Skipping Compliance Operator cleanup because DELETE_COMPLIANCE_OPERATOR=false"
 fi
 
 echo "Done."

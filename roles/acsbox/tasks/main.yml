@@ -1,0 +1,44 @@
+---
+- name: Validate RHACS inputs
+  ansible.builtin.import_tasks: acsbox_validate.yml
+  tags:
+    - acsbox_validate
+
+- name: Install RHACS Operator
+  ansible.builtin.import_tasks: acsbox_operator.yml
+  tags:
+    - acsbox_operator
+
+- name: Configure RHACS certificates
+  ansible.builtin.import_tasks: acsbox_cert.yml
+  tags:
+    - acsbox_cert
+
+- name: Configure RHACS declarative OAuth
+  ansible.builtin.import_tasks: acsbox_oauth.yml
+  when: acsbox_oauth_enabled
+  tags:
+    - acsbox_oauth
+
+- name: Install RHACS Central
+  ansible.builtin.import_tasks: acsbox_central.yml
+  tags:
+    - acsbox_central
+
+- name: Install RHACS secured cluster services
+  ansible.builtin.import_tasks: acsbox_secured.yml
+  when: acsbox_secured_enabled
+  tags:
+    - acsbox_secured
+
+- name: Install OpenShift Compliance Operator for RHACS reports
+  ansible.builtin.import_tasks: acsbox_compliance_operator.yml
+  when: acsbox_compliance_operator_enabled
+  tags:
+    - acsbox_compliance_operator
+
+- name: Configure RHACS compliance report schedule
+  ansible.builtin.import_tasks: acsbox_compliance_reports.yml
+  when: acsbox_compliance_reports_enabled
+  tags:
+    - acsbox_compliance_reports

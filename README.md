@@ -30,7 +30,7 @@ instead of being installed ad hoc on the controller.
 ## What It Installs
 
 ACSbox uses the Red Hat ACS OperatorHub flow. It is intended for OCP clusters;
-OKD is handled by ROXbox with the upstream StackRox Helm flow.
+OKD is handled by ROXbox with the upstream StackRox flow.
 
 The add-on owns:
 
@@ -40,6 +40,7 @@ The add-on owns:
 - RHACS Central custom resource
 - optional RHACS SecuredCluster custom resource
 - optional RHACS declarative OpenShift OAuth configuration
+- optional RHACS Compliance report schedule
 
 SNObox owns:
 
@@ -73,49 +74,77 @@ It consumes these SNObox variables:
 - `sno_lvms`
 
 ACS-specific configuration is provided through the add-on inventory overlay.
-The current internal role and variable prefix remains `roxbox_` for compatibility
-with the original ACSbox implementation.
+The internal role and variable prefix is `acsbox_`.
 
 ```text
 inventory/
 ├── inventory.yml
 └── group_vars/
     └── snobox/
-        ├── roxbox.yml
-        ├── roxbox_central.yml
-        └── roxbox_secured_cluster.yml
+        ├── acsbox.yml
+        ├── acsbox_central.yml
+        └── acsbox_secured_cluster.yml
 ```
 
-Base defaults are in `inventory/group_vars/snobox/roxbox.yml`:
+Base defaults are in `inventory/group_vars/snobox/acsbox.yml`:
 
 ```yaml
-roxbox_defaults:
+acsbox_defaults:
   admin_password: ChangeMe
   operator:
     channel: stable
     starting_csv: ""
   oauth:
     enabled: true
+  compliance_reports:
+    enabled: true
+    profiles:
+      - ocp4-bsi
+      - ocp4-bsi-node
+      - ocp4-cis
+      - ocp4-cis-node
+    schedule:
+      interval_type: DAILY
+      hour: 6
+      minute: 0
 ```
 
-Host overrides use `roxbox_overrides` in the SNObox checkout:
+Host overrides use `acsbox_overrides` in the SNObox checkout:
 
 ```text
-addons/acsbox/inventory/host_vars/<host>/roxbox.yml
+addons/acsbox/inventory/host_vars/<host>/acsbox.yml
+```
+
+Start from the example overlay when a host needs overrides:
+
+```bash
+mkdir -p addons/acsbox/inventory/host_vars/<host>
+cp addons/acsbox/repo/inventory/host_vars/snobox1_example/acsbox.yml \
+  addons/acsbox/inventory/host_vars/<host>/acsbox.yml
 ```
 
 Example:
 
 ```yaml
-roxbox_overrides:
+acsbox_overrides:
   central_db_storage_class: lvms-vg-lvms
+```
+
+Enable the Compliance report schedule after RHACS has synced the requested
+profiles. The add-on installs the OpenShift Compliance Operator automatically
+when compliance reports are enabled:
+
+```yaml
+acsbox_overrides:
+  compliance_reports:
+    enabled: true
 ```
 
 Install a specific RHACS minor version on a fresh lab by selecting the matching
 OperatorHub channel:
 
 ```yaml
-roxbox_overrides:
+acsbox_overrides:
   operator:
     channel: rhacs-4.9
 ```
@@ -123,7 +152,7 @@ roxbox_overrides:
 For an exact CSV pin on a fresh install, add `starting_csv`:
 
 ```yaml
-roxbox_overrides:
+acsbox_overrides:
   operator:
     channel: rhacs-4.9
     starting_csv: rhacs-operator.v4.9.8
@@ -136,14 +165,14 @@ consume newer z-stream updates published to the selected channel.
 Central and SecuredCluster resource overrides follow the same pattern:
 
 ```yaml
-roxbox_central_overrides:
+acsbox_central_overrides:
   spec:
     scannerV4:
       indexer:
         scaling:
           maxReplicas: 2
 
-roxbox_secured_cluster_overrides:
+acsbox_secured_cluster_overrides:
   spec:
     sensor:
       resources:
@@ -182,12 +211,14 @@ KUBECONFIG=./state/<cluster>/ocp/auth/kubeconfig \
 
 ## Tags
 
-- `roxbox`
-- `roxbox_validate`
-- `roxbox_operator`
-- `roxbox_central`
-- `roxbox_secured`
-- `roxbox_oauth`
+- `acsbox`
+- `acsbox_validate`
+- `acsbox_operator`
+- `acsbox_central`
+- `acsbox_secured`
+- `acsbox_oauth`
+- `acsbox_compliance_operator`
+- `acsbox_compliance_reports`
 
 ## Validation
 

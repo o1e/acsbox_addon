@@ -1,0 +1,49 @@
+---
+# Role-local input contract. The playbook maps SNObox inventory into these
+# variables; the role does not read project-global SNObox variables directly.
+
+acsbox_cluster: {}
+acsbox_dns: {}
+acsbox_kubeconfig: ""
+acsbox_tls: {}
+acsbox_lvms: {}
+acsbox_config: {}
+acsbox_central_config:
+  apiVersion: platform.stackrox.io/v1alpha1
+  kind: Central
+  metadata:
+    labels:
+      openshift.io/cluster-monitoring: "true"
+  spec: {}
+acsbox_secured_cluster_config:
+  apiVersion: platform.stackrox.io/v1alpha1
+  kind: SecuredCluster
+  metadata:
+    labels:
+      openshift.io/cluster-monitoring: "true"
+  spec: {}
+
+# Role-owned behavior defaults.
+acsbox_default_operator_namespace: rhacs-operator
+acsbox_default_namespace: stackrox
+acsbox_default_operatorgroup: rhacs-operator-group
+acsbox_default_subscription: rhacs-operator
+acsbox_default_package: rhacs-operator
+acsbox_default_channel: stable
+acsbox_default_starting_csv: ""
+acsbox_default_install_plan_approval: Automatic
+acsbox_default_catalog_source: redhat-operators
+acsbox_default_catalog_namespace: openshift-marketplace
+acsbox_default_central_name: stackrox-central-services
+acsbox_default_secured_cluster_name: stackrox-secured-cluster-services
+acsbox_default_admin_secret: admin-info
+acsbox_default_central_db_storage_class: lvms-vg-lvms
+acsbox_default_admin_user: admin
+acsbox_default_oauth_provider_name: OpenShift
+acsbox_default_oauth_config_map: acsbox-declarative-config
+acsbox_default_oauth_config_key: auth-provider-openshift-oauth.yaml
+acsbox_default_expected_crds:
+  - centrals.platform.stackrox.io
+  - securedclusters.platform.stackrox.io
+acsbox_wait_retries: 60
+acsbox_wait_delay: 10

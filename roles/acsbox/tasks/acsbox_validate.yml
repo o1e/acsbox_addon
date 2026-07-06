@@ -1,0 +1,250 @@
+---
+- name: Derive ACSbox runtime configuration
+  ansible.builtin.set_fact:
+    acsbox_operator_config: "{{ acsbox_config.operator | default({}) }}"
+    acsbox_stackrox_config: "{{ acsbox_config.stackrox | default({}) }}"
+    acsbox_secured_config: "{{ acsbox_config.secured_cluster | default({}) }}"
+    acsbox_oauth_config: "{{ acsbox_config.oauth | default({}) }}"
+    acsbox_compliance_operator_config: "{{ acsbox_config.compliance_operator | default({}) }}"
+    acsbox_compliance_reports_config: "{{ acsbox_config.compliance_reports | default({}) }}"
+    acsbox_apps_domain: "{{ acsbox_dns.apps_domain | default('apps.' ~ acsbox_cluster.clustername ~ '.' ~ acsbox_dns.base_domain) }}"
+  changed_when: false
+
+- name: Cache ACSbox derived values
+  ansible.builtin.set_fact:
+    acsbox_operator_ns: "{{ acsbox_operator_config.namespace | default(acsbox_default_operator_namespace) }}"
+    acsbox_operatorgroup: "{{ acsbox_operator_config.operatorgroup | default(acsbox_default_operatorgroup) }}"
+    acsbox_subscription: "{{ acsbox_operator_config.subscription | default(acsbox_default_subscription) }}"
+    acsbox_package: "{{ acsbox_operator_config.package | default(acsbox_default_package) }}"
+    acsbox_channel: "{{ acsbox_operator_config.channel | default(acsbox_default_channel) }}"
+    acsbox_starting_csv: "{{ acsbox_operator_config.starting_csv | default(acsbox_default_starting_csv, true) }}"
+    acsbox_install_plan_approval: "{{ acsbox_operator_config.install_plan_approval | default(acsbox_default_install_plan_approval) }}"
+    acsbox_catalog_source: "{{ acsbox_operator_config.catalog_source | default(acsbox_default_catalog_source) }}"
+    acsbox_catalog_ns: "{{ acsbox_operator_config.catalog_namespace | default(acsbox_default_catalog_namespace) }}"
+    acsbox_namespace: "{{ acsbox_stackrox_config.namespace | default(acsbox_default_namespace) }}"
+    acsbox_central_name: "{{ acsbox_stackrox_config.central_name | default(acsbox_default_central_name) }}"
+    acsbox_secured_cluster_name: "{{ acsbox_stackrox_config.secured_cluster_name | default(acsbox_default_secured_cluster_name) }}"
+    acsbox_admin_secret: "{{ acsbox_stackrox_config.admin_secret | default(acsbox_default_admin_secret) }}"
+    acsbox_scanner_v4_enabled: "{{ acsbox_stackrox_config.enable_scanner_v4 | default(true) | bool }}"
+    acsbox_route_host: "{{ acsbox_config.route_host | default('', true) }}"
+    acsbox_admin_user: "{{ acsbox_config.admin_user | default(acsbox_default_admin_user) }}"
+    acsbox_admin_password_value: "{{ acsbox_config.admin_password | default('', true) }}"
+    acsbox_cluster_name: "{{ acsbox_dns.cluster_domain | default(acsbox_cluster.clustername ~ '.' ~ acsbox_dns.base_domain) }}"
+    acsbox_central_db_storage_class: >-
+      {{
+        acsbox_config.central_db_storage_class
+        | default(acsbox_lvms.storageclass_name | default(acsbox_default_central_db_storage_class), true)
+      }}
+    acsbox_secured_enabled: "{{ acsbox_secured_config.enabled | default(true) | bool }}"
+    acsbox_init_bundle_name: "{{ acsbox_secured_config.init_bundle_name | default('', true) }}"
+    acsbox_oauth_enabled: "{{ acsbox_oauth_config.enabled | default(false) | bool }}"
+    acsbox_oauth_provider_name: "{{ acsbox_oauth_config.provider_name | default(acsbox_default_oauth_provider_name) }}"
+    acsbox_oauth_config_map: "{{ acsbox_oauth_config.config_map | default(acsbox_default_oauth_config_map) }}"
+    acsbox_oauth_config_key: "{{ acsbox_oauth_config.config_key | default(acsbox_default_oauth_config_key) }}"
+    acsbox_oauth_roles: "{{ acsbox_oauth_config.roles | default([]) }}"
+    acsbox_compliance_operator_enabled: >-
+      {{
+        acsbox_compliance_operator_config.enabled
+        | default(acsbox_compliance_reports_config.enabled | default(false), true)
+        | bool
+      }}
+    acsbox_compliance_operator_namespace: "{{ acsbox_compliance_operator_config.namespace | default('openshift-compliance') }}"
+    acsbox_compliance_operatorgroup: "{{ acsbox_compliance_operator_config.operatorgroup | default('compliance-operator-group') }}"
+    acsbox_compliance_subscription: "{{ acsbox_compliance_operator_config.subscription | default('compliance-operator') }}"
+    acsbox_compliance_package: "{{ acsbox_compliance_operator_config.package | default('compliance-operator') }}"
+    acsbox_compliance_catalog_source: "{{ acsbox_compliance_operator_config.catalog_source | default('redhat-operators') }}"
+    acsbox_compliance_catalog_namespace: "{{ acsbox_compliance_operator_config.catalog_namespace | default('openshift-marketplace') }}"
+    acsbox_compliance_channel: "{{ acsbox_compliance_operator_config.channel | default('', true) }}"
+    acsbox_compliance_install_plan_approval: "{{ acsbox_compliance_operator_config.install_plan_approval | default('Automatic') }}"
+    acsbox_compliance_target_namespaces: >-
+      {{
+        acsbox_compliance_operator_config.target_namespaces
+        | default([acsbox_compliance_operator_config.namespace | default('openshift-compliance')])
+      }}
+    acsbox_compliance_reports_enabled: "{{ acsbox_compliance_reports_config.enabled | default(false) | bool }}"
+    acsbox_compliance_reports_scan_name: "{{ acsbox_compliance_reports_config.scan_name | default('acsbox-compliance-report') }}"
+    acsbox_compliance_reports_description: "{{ acsbox_compliance_reports_config.description | default('SNObox compliance report schedule') }}"
+    acsbox_compliance_reports_profiles: "{{ acsbox_compliance_reports_config.profiles | default([]) }}"
+    acsbox_compliance_reports_clusters: "{{ acsbox_compliance_reports_config.clusters | default([]) }}"
+    acsbox_compliance_reports_schedule: "{{ acsbox_compliance_reports_config.schedule | default({}) }}"
+    acsbox_compliance_reports_wait_for_profiles: "{{ acsbox_compliance_reports_config.wait_for_profiles | default(true) | bool }}"
+    acsbox_compliance_reports_wait_retries: "{{ acsbox_compliance_reports_config.wait_retries | default(45) | int }}"
+    acsbox_compliance_reports_wait_delay: "{{ acsbox_compliance_reports_config.wait_delay | default(20) | int }}"
+  changed_when: false
+  no_log: true
+
+- name: Cache final ACSbox route and init bundle name
+  ansible.builtin.set_fact:
+    acsbox_central_route_host: "{{ acsbox_route_host if acsbox_route_host | length > 0 else 'acs.' ~ acsbox_apps_domain }}"
+    acsbox_effective_init_bundle_name: "{{ acsbox_init_bundle_name if acsbox_init_bundle_name | length > 0 else acsbox_cluster_name }}"
+  changed_when: false
+
+- name: Build ACSbox Subscription spec
+  ansible.builtin.set_fact:
+    acsbox_subscription_spec: >-
+      {{
+        {
+          'channel': acsbox_channel,
+          'installPlanApproval': acsbox_install_plan_approval,
+          'name': acsbox_package,
+          'source': acsbox_catalog_source,
+          'sourceNamespace': acsbox_catalog_ns
+        }
+        | combine(
+            {
+              'startingCSV': acsbox_starting_csv
+            } if acsbox_starting_csv | length > 0 else {},
+            recursive=true
+          )
+      }}
+  changed_when: false
+
+- name: Build ACSbox Central spec
+  ansible.builtin.set_fact:
+    acsbox_central_spec: >-
+      {{
+        acsbox_central_config.spec | default({})
+        | combine({
+            'central': {
+              'exposure': {
+                'route': {
+                  'host': acsbox_central_route_host
+                }
+              },
+              'adminPasswordSecret': {
+                'name': acsbox_admin_secret
+              },
+              'db': {
+                'persistence': {
+                  'persistentVolumeClaim': {
+                    'storageClassName': acsbox_central_db_storage_class
+                  }
+                }
+              }
+            }
+          }, recursive=true)
+        | combine(
+            {
+              'central': {
+                'declarativeConfiguration': {
+                  'configMaps': [
+                    {
+                      'name': acsbox_oauth_config_map
+                    }
+                  ]
+                }
+              }
+            } if acsbox_oauth_enabled else {},
+            recursive=true
+          )
+      }}
+  changed_when: false
+
+- name: Build ACSbox Central effective resource
+  ansible.builtin.set_fact:
+    acsbox_central_effective: >-
+      {{
+        acsbox_central_config
+        | combine({
+            'metadata': {
+              'namespace': acsbox_namespace,
+              'name': acsbox_central_name
+            },
+            'spec': acsbox_central_spec
+          }, recursive=true)
+      }}
+  changed_when: false
+
+- name: Build ACSbox SecuredCluster spec
+  ansible.builtin.set_fact:
+    acsbox_secured_cluster_spec: >-
+      {{
+        acsbox_secured_cluster_config.spec | default({})
+        | combine({
+            'clusterName': acsbox_cluster_name
+          }, recursive=true)
+      }}
+  changed_when: false
+
+- name: Build ACSbox SecuredCluster effective resource
+  ansible.builtin.set_fact:
+    acsbox_secured_cluster_effective: >-
+      {{
+        acsbox_secured_cluster_config
+        | combine({
+            'metadata': {
+              'namespace': acsbox_namespace,
+              'name': acsbox_secured_cluster_name
+            },
+            'spec': acsbox_secured_cluster_spec
+          }, recursive=true)
+      }}
+  changed_when: false
+
+- name: Validate ACSbox required inputs
+  ansible.builtin.assert:
+    that:
+      - acsbox_cluster is mapping
+      - acsbox_cluster.clustername is defined
+      - acsbox_cluster.distribution | default('') == 'ocp'
+      - acsbox_dns is mapping
+      - acsbox_dns.base_domain is defined
+      - acsbox_kubeconfig | length > 0
+      - acsbox_admin_password_value | length > 0
+      - acsbox_operator_ns | length > 0
+      - acsbox_namespace | length > 0
+      - acsbox_channel | length > 0
+      - acsbox_install_plan_approval in ['Automatic', 'Manual']
+      - acsbox_central_db_storage_class | length > 0
+      - not acsbox_oauth_enabled or acsbox_oauth_config_map | length > 0
+      - not acsbox_oauth_enabled or acsbox_oauth_config_key | length > 0
+      - not acsbox_compliance_operator_enabled or acsbox_compliance_operator_namespace | length > 0
+      - not acsbox_compliance_operator_enabled or acsbox_compliance_operatorgroup | length > 0
+      - not acsbox_compliance_operator_enabled or acsbox_compliance_subscription | length > 0
+      - not acsbox_compliance_operator_enabled or acsbox_compliance_package | length > 0
+      - not acsbox_compliance_operator_enabled or acsbox_compliance_catalog_source | length > 0
+      - not acsbox_compliance_operator_enabled or acsbox_compliance_catalog_namespace | length > 0
+      - not acsbox_compliance_operator_enabled or acsbox_compliance_install_plan_approval in ['Automatic', 'Manual']
+      - not acsbox_compliance_operator_enabled or acsbox_compliance_target_namespaces is sequence
+      - not acsbox_compliance_operator_enabled or acsbox_compliance_target_namespaces | length > 0
+      - not acsbox_compliance_reports_enabled or acsbox_compliance_reports_scan_name | length > 0
+      - not acsbox_compliance_reports_enabled or acsbox_compliance_reports_profiles is sequence
+      - not acsbox_compliance_reports_enabled or acsbox_compliance_reports_profiles | length > 0
+      - not acsbox_compliance_reports_enabled or acsbox_compliance_reports_clusters is sequence
+      - not acsbox_compliance_reports_enabled or acsbox_compliance_reports_wait_retries | int > 0
+      - not acsbox_compliance_reports_enabled or acsbox_compliance_reports_wait_delay | int > 0
+      - not acsbox_compliance_reports_enabled or acsbox_compliance_reports_schedule.interval_type | default('DAILY') in ['DAILY', 'WEEKLY', 'MONTHLY']
+      - not acsbox_compliance_reports_enabled or acsbox_compliance_reports_schedule.hour | default(6) | int >= 0
+      - not acsbox_compliance_reports_enabled or acsbox_compliance_reports_schedule.hour | default(6) | int <= 23
+      - not acsbox_compliance_reports_enabled or acsbox_compliance_reports_schedule.minute | default(0) | int >= 0
+      - not acsbox_compliance_reports_enabled or acsbox_compliance_reports_schedule.minute | default(0) | int <= 59
+    fail_msg: >-
+      ACSbox add-on needs SNObox cluster/dns inputs, a kubeconfig path and
+      acsbox_overrides.admin_password or acsbox_defaults.admin_password, and it
+      only supports SNObox hosts with sno_box.distribution: ocp. Use the
+      addons/acsbox/inventory overlay with the SNObox inventory.
+  changed_when: false
+  no_log: true
+
+- name: Validate ACSbox compliance report profiles
+  ansible.builtin.assert:
+    that:
+      - item is string
+      - item | length > 0
+    fail_msg: "Each acsbox compliance_reports.profiles entry must be a non-empty profile name."
+  loop: "{{ acsbox_compliance_reports_profiles }}"
+  when: acsbox_compliance_reports_enabled
+  changed_when: false
+
+- name: Validate ACSbox OAuth role mappings
+  ansible.builtin.assert:
+    that:
+      - acsbox_oauth_roles is sequence
+      - item.role_name is defined
+      - item.role_name | length > 0
+      - item.group_name is defined
+      - item.group_name | length > 0
+    fail_msg: "Each acsbox oauth.roles entry needs role_name and group_name."
+  loop: "{{ acsbox_oauth_roles }}"
+  when: acsbox_oauth_enabled
+  changed_when: false

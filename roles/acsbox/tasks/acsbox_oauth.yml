@@ -1,0 +1,15 @@
+---
+- name: Create RHACS declarative OAuth config map
+  delegate_to: localhost
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: "{{ acsbox_oauth_config_map }}"
+        namespace: "{{ acsbox_namespace }}"
+        labels:
+          app.kubernetes.io/part-of: acsbox
+          app.kubernetes.io/component: rhacs-declarative-config
+      data: "{{ {acsbox_oauth_config_key: lookup('ansible.builtin.template', 'oauth-declarative-config.yml.j2')} }}"
