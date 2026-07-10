@@ -5,7 +5,12 @@
   tags:
     - acsbox
   vars:
-    acsbox_play_kubeconfig: "{{ sno_workdirs.ocp }}/auth/kubeconfig"
+    acsbox_play_kubeconfig: >-
+      {{
+        (sno_workdirs.ocp ~ '/auth/kubeconfig')
+        if sno_workdirs is defined and sno_workdirs.ocp is defined
+        else ''
+      }}
     acsbox_merged_config: "{{ acsbox_defaults | default({}) | combine(acsbox_overrides | default({}), recursive=true) }}"
     acsbox_merged_central: "{{ acsbox_central_defaults | default({}) | combine(acsbox_central_overrides | default({}), recursive=true) }}"
     acsbox_merged_secured_cluster: >-
@@ -24,8 +29,8 @@
       ansible.builtin.import_role:
         name: acsbox
       vars:
-        acsbox_cluster: "{{ sno_box }}"
-        acsbox_dns: "{{ sno_dns }}"
+        acsbox_cluster: "{{ sno_box | default({}) }}"
+        acsbox_dns: "{{ sno_dns | default({}) }}"
         acsbox_kubeconfig: "{{ acsbox_play_kubeconfig }}"
         acsbox_tls: "{{ sno_tls | default({}) }}"
         acsbox_lvms: "{{ sno_lvms | default({}) }}"
