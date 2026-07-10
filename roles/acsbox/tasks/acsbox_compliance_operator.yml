@@ -149,8 +149,12 @@
     namespace: "{{ acsbox_compliance_operator_namespace }}"
   register: acsbox_compliance_csv
   until: >
-    acsbox_compliance_csv.resources
+    acsbox_compliance_csv.get('resources', [])
+    | selectattr('spec', 'defined')
+    | selectattr('spec.displayName', 'defined')
     | selectattr('spec.displayName', 'search', 'Compliance Operator')
+    | selectattr('status', 'defined')
+    | selectattr('status.phase', 'defined')
     | selectattr('status.phase', 'equalto', 'Succeeded')
     | list
     | length > 0
